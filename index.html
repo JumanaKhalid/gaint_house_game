@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>البيت العملاق - Battle Royale</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f0f9ff; /* أزرق فاتح جداً */
+            overflow: hidden;
+            user-select: none;
+        }
+
+        canvas {
+            display: block;
+            box-shadow: 0 0 50px rgba(59, 130, 246, 0.2);
+        }
+
+        /* واجهة المستخدم */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+
+        .hud-panel {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(5px);
+            border: 2px solid #3b82f6;
+            border-radius: 15px;
+            padding: 10px 20px;
+            color: #1e3a8a;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            border: 4px solid #3b82f6;
+            box-shadow: 0 20px 50px rgba(37, 99, 235, 0.3);
+            pointer-events: auto;
+            z-index: 100;
+            min-width: 300px;
+        }
+
+        .btn {
+            background: #3b82f6;
+            color: white;
+            padding: 12px 30px;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 20px;
+            box-shadow: 0 5px 15px rgba(59, 130, 246, 0.4);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            background: #2563eb;
+            box-shadow: 0 8px 20px rgba(59, 130, 246, 0.6);
+        }
+
+        .health-bar-container {
+            width: 200px;
+            height: 20px;
+            background: #e5e7eb;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 2px solid #3b82f6;
+        }
+
+        .health-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #60a5fa);
+            width: 100%;
+            transition: width 0.2s;
+        }
+
+        .controls-hint {
+            display: flex;
+            gap: 10px;
+            font-size: 0.9rem;
+        }
+        
+        .key {
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            padding: 2px 8px;
+            border-radius: 5px;
+            font-weight: bold;
+            color: #2563eb;
+        }
+
+        .creator-credits {
+            margin-top: 20px;
+            font-size: 0.9rem;
+            color: #3b82f6;
+            font-weight: bold;
+            opacity: 0.8;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Canvas اللعبة -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- واجهة المستخدم (HUD) -->
+    <div class="ui-layer" id="gameUI" style="display: none;">
+        <div class="flex justify-between items-start w-full gap-4">
+            <div class="hud-panel">
+                <div class="text-sm text-blue-400">المرحلة</div>
+                <div class="text-3xl" id="levelDisplay">1 / 20</div>
+            </div>
+
+            <!-- المؤقت الزمني الجديد -->
+            <div class="hud-panel min-w-[100px] text-center">
+                <div class="text-sm text-blue-400">وقت الهجوم</div>
+                <div class="text-3xl font-mono" id="timerDisplay">00:00</div>
+            </div>
+            
+            <div class="flex flex-col items-center">
+                <div class="health-bar-container mb-2">
+                    <div class="health-bar" id="healthBar"></div>
+                </div>
+                <div class="hud-panel py-1 px-4 text-sm">
+                    نقاط البناء: <span id="buildPoints">100</span>
+                </div>
+            </div>
+
+            <div class="hud-panel">
+                <div class="text-sm text-blue-400">النتيجة</div>
+                <div class="text-2xl" id="scoreDisplay">0</div>
+            </div>
+        </div>
+
+        <div class="controls-hint hud-panel mx-auto mb-4">
+            <div>تحرك: <span class="key">W</span><span class="key">A</span><span class="key">S</span><span class="key">D</span></div>
+            <div>تصويب: <span class="key">الماوس</span></div>
+            <div>بناء جدار: <span class="key">مسافة Space</span></div>
+        </div>
+    </div>
+
+    <!-- شاشة البداية -->
+    <div class="modal" id="startScreen">
+        <h1 class="text-4xl font-black text-blue-600 mb-2">البيت العملاق</h1>
+        <p class="text-gray-500 mb-6">احمِ نفسك، ابنِ الجدران، واهزم المكانس الآلية!</p>
+        <div class="flex flex-col gap-2 text-right text-sm text-gray-600 bg-blue-50 p-4 rounded-lg mb-4">
+            <p>🔵 20 مرحلة من المرح</p>
+            <p>🔵 استخدم الماوس للتصويب والإطلاق</p>
+            <p>🔵 اضغط <span class="font-bold">Space</span> لبناء الجدران للحماية</p>
+        </div>
+        <button class="btn" onclick="startGame()">ابدأ اللعب</button>
+        <div class="creator-credits">فكرة وتطوير: فهد بن علاء السيد & AI</div>
+    </div>
+
+    <!-- شاشة نهاية اللعبة -->
+    <div class="modal" id="gameOverScreen" style="display: none;">
+        <h2 class="text-3xl font-bold text-blue-800 mb-2" id="endTitle">انتهت اللعبة</h2>
+        <p class="text-gray-600 mb-2">النتيجة النهائية: <span id="finalScore" class="font-bold text-blue-600">0</span></p>
+        <p class="text-gray-500 mb-4 text-sm">وقت الصمود: <span id="finalTime" class="font-bold">00:00</span></p>
+        <button class="btn" onclick="resetGame()">العب مجدداً</button>
+        <div class="creator-credits">فكرة وتطوير: فهد بن علاء السيد & AI</div>
+    </div>
+
+    <script>
+        // إعدادات اللعبة والمتغيرات العامة
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let animationId;
+        let score = 0;
+        let level = 1;
+        let maxLevels = 20;
+        let gameActive = false;
+        let startTime; // متغير لتخزين وقت البداية
+        
+        // الأصول الصوتية (Audio Context)
+        let audioCtx;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        function playSound(type) {
+            if (!audioCtx) return; 
+
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'shoot') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'build') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.15);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.15);
+            } else if (type === 'hit') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.1);
+            }
+        }
+
+        // ضبط حجم الكانفاس
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // كائنات اللعبة
+        class Player {
+            constructor() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height / 2;
+                this.radius = 15;
+                this.color = '#2563eb'; // أزرق غامق
+                this.speed = 5;
+                this.health = 100;
+                this.maxHealth = 100;
+                this.buildPoints = 100;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#fff';
+                ctx.stroke();
+                ctx.closePath();
+
+                // تأثير توهج بسيط
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            update(keys) {
+                if (keys['w'] && this.y > this.radius) this.y -= this.speed;
+                if (keys['s'] && this.y < canvas.height - this.radius) this.y += this.speed;
+                if (keys['a'] && this.x > this.radius) this.x -= this.speed;
+                if (keys['d'] && this.x < canvas.width - this.radius) this.x += this.speed;
+            }
+        }
+
+        class Projectile {
+            constructor(x, y, velocity) {
+                this.x = x;
+                this.y = y;
+                this.velocity = velocity;
+                this.radius = 5;
+                this.color = '#60a5fa'; // أزرق سماوي
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.closePath();
+            }
+
+            update() {
+                this.x = this.x + this.velocity.x;
+                this.y = this.y + this.velocity.y;
+            }
+        }
+
+        class Enemy {
+            constructor(x, y, speedMod) {
+                this.x = x;
+                this.y = y;
+                this.radius = 20 + Math.random() * 10; // أحجام مختلفة
+                this.color = '#93c5fd'; // أزرق باهت (مثل الغبار أو الروبوتات)
+                this.velocity = { x: 0, y: 0 };
+                this.speed = (Math.random() * 1.5 + 0.5) + speedMod; // سرعة تزيد مع المراحل
+                this.health = 2; // تحتاج طلقتين
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                // رسم شكل العدو (روبوت بسيط)
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.rect(-this.radius, -this.radius, this.radius * 2, this.radius * 2);
+                ctx.fill();
+                
+                // عين للعدو
+                ctx.fillStyle = '#1e3a8a';
+                ctx.beginPath();
+                ctx.arc(0, -5, 5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-this.radius, -this.radius, this.radius * 2, this.radius * 2);
+                ctx.restore();
+            }
+
+            update(player) {
+                const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                this.velocity.x = Math.cos(angle) * this.speed;
+                this.velocity.y = Math.sin(angle) * this.speed;
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+            }
+        }
+
+        class Wall {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.width = 40;
+                this.height = 40;
+                this.health = 20; // يتحمل بعض الضربات
+                this.color = '#ffffff'; // أبيض
+                this.borderColor = '#2563eb';
+                this.creationTime = Date.now();
+            }
+
+            draw() {
+                // تأثير الظهور
+                const age = Date.now() - this.creationTime;
+                const scale = Math.min(age / 200, 1); 
+
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(scale, scale);
+                
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-this.width/2, -this.height/2, this.width, this.height);
+                
+                ctx.strokeStyle = this.borderColor;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(-this.width/2, -this.height/2, this.width, this.height);
+                
+                // رسم علامة X للإشارة للبناء
+                ctx.beginPath();
+                ctx.moveTo(-this.width/2, -this.height/2);
+                ctx.lineTo(this.width/2, this.height/2);
+                ctx.moveTo(this.width/2, -this.height/2);
+                ctx.lineTo(-this.width/2, this.height/2);
+                ctx.strokeStyle = '#bfdbfe';
+                ctx.stroke();
+                
+                ctx.restore();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.radius = Math.random() * 3;
+                this.color = color;
+                this.velocity = {
+                    x: (Math.random() - 0.5) * 5,
+                    y: (Math.random() - 0.5) * 5
+                };
+                this.alpha = 1;
+            }
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+            update() {
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+                this.alpha -= 0.05;
+            }
+        }
+
+        // حالة اللعب
+        let player = new Player();
+        let projectiles = [];
+        let enemies = [];
+        let walls = [];
+        let particles = [];
+        let keys = {};
+        let mouse = { x: 0, y: 0 };
+        let enemySpawnTimer = 0;
+        let enemySpawnInterval = 1000;
+        let enemiesSpawnedInLevel = 0;
+        let enemiesToKillForNextLevel = 10;
+
+        // المدخلات
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            if (e.code === 'Space' && gameActive) {
+                if (player.buildPoints >= 10) {
+                    walls.push(new Wall(mouse.x, mouse.y));
+                    player.buildPoints -= 10;
+                    document.getElementById('buildPoints').innerText = Math.floor(player.buildPoints);
+                    playSound('build');
+                    
+                    // إنشاء غبار بناء
+                    for(let i=0; i<5; i++) {
+                        particles.push(new Particle(mouse.x, mouse.y, '#bfdbfe'));
+                    }
+                }
+            }
+        });
+        window.addEventListener('keyup', (e) => keys[e.key.toLowerCase()] = false);
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+        window.addEventListener('mousedown', () => {
+            if (!gameActive) return;
+            const angle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+            const velocity = { x: Math.cos(angle) * 10, y: Math.sin(angle) * 10 };
+            projectiles.push(new Projectile(player.x, player.y, velocity));
+            playSound('shoot');
+        });
+        window.addEventListener('contextmenu', event => event.preventDefault());
+
+        function spawnEnemies() {
+            if (enemiesSpawnedInLevel >= enemiesToKillForNextLevel) return;
+
+            enemySpawnTimer++;
+            // كلما زاد المستوى، قل وقت ظهور الأعداء
+            let currentInterval = Math.max(200, 1000 - (level * 40)); 
+            
+            if (enemySpawnTimer > currentInterval / 16) { // 16ms per frame roughly
+                // إنشاء عدو في موقع عشوائي عند الحواف
+                const x = Math.random() < 0.5 ? 0 - 30 : canvas.width + 30;
+                const y = Math.random() * canvas.height;
+                // زيادة سرعة العدو قليلاً مع كل مستوى
+                const speedMod = level * 0.1; 
+                enemies.push(new Enemy(x, y, speedMod));
+                enemiesSpawnedInLevel++;
+                enemySpawnTimer = 0;
+            }
+        }
+
+        function checkLevelProgress() {
+            // شرط الفوز بالمرحلة: قتلت كل الأعداء المطلوبين للمرحلة
+            // ولا يوجد أعداء حالياً على الشاشة
+            if (enemiesSpawnedInLevel >= enemiesToKillForNextLevel && enemies.length === 0) {
+                level++;
+                if (level > maxLevels) {
+                    endGame(true);
+                    return;
+                }
+                
+                // إعداد المرحلة التالية
+                playSound('build'); // صوت إيجابي
+                enemiesSpawnedInLevel = 0;
+                enemiesToKillForNextLevel += 5; // صعوبة متزايدة
+                player.health = Math.min(player.health + 20, 100); // شفاء بسيط
+                player.buildPoints = Math.min(player.buildPoints + 50, 100); // تعبئة مواد البناء
+                
+                // تحديث الواجهة
+                document.getElementById('levelDisplay').innerText = `${level} / ${maxLevels}`;
+                document.getElementById('healthBar').style.width = `${player.health}%`;
+                document.getElementById('buildPoints').innerText = Math.floor(player.buildPoints);
+                
+                // رسالة سريعة
+                createFloatingText("مرحلة جديدة!", canvas.width/2, canvas.height/2, '#2563eb');
+            }
+        }
+
+        let floatingTexts = [];
+        function createFloatingText(text, x, y, color) {
+            floatingTexts.push({text, x, y, color, life: 60});
+        }
+
+        function updateTimer() {
+            if (!gameActive) return;
+            
+            const currentTime = Date.now();
+            const elapsed = Math.floor((currentTime - startTime) / 1000);
+            
+            const minutes = Math.floor(elapsed / 60).toString().padStart(2, '0');
+            const seconds = (elapsed % 60).toString().padStart(2, '0');
+            
+            const timeString = `${minutes}:${seconds}`;
+            document.getElementById('timerDisplay').innerText = timeString;
+            return timeString; // نرجع الوقت لاستخدامه في شاشة النهاية
+        }
+
+        function animate() {
+            if (!gameActive) return;
+            animationId = requestAnimationFrame(animate);
+            
+            // تحديث المؤقت
+            updateTimer();
+
+            ctx.fillStyle = '#f0f9ff'; // مسح الشاشة باللون الأزرق الفاتح
+            
+            // رسم خلفية شبكية (أرضية البيت)
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for(let x=0; x<canvas.width; x+=50) { ctx.moveTo(x,0); ctx.lineTo(x, canvas.height); }
+            for(let y=0; y<canvas.height; y+=50) { ctx.moveTo(0,y); ctx.lineTo(canvas.width, y); }
+            ctx.stroke();
+
+            // تحديث ورسم اللاعب
+            player.update(keys);
+            player.draw();
+
+            // تحديث الجسيمات
+            particles.forEach((particle, index) => {
+                if (particle.alpha <= 0) particles.splice(index, 1);
+                else {
+                    particle.update();
+                    particle.draw();
+                }
+            });
+
+            // تحديث المقذوفات
+            projectiles.forEach((projectile, pIndex) => {
+                projectile.update();
+                projectile.draw();
+
+                // إزالة المقذوفات خارج الشاشة
+                if (projectile.x < 0 || projectile.x > canvas.width || projectile.y < 0 || projectile.y > canvas.height) {
+                    setTimeout(() => projectiles.splice(pIndex, 1), 0);
+                }
+            });
+
+            // تحديث الجدران
+            walls.forEach((wall, wIndex) => {
+                wall.draw();
+                if (wall.health <= 0) {
+                    walls.splice(wIndex, 1);
+                    playSound('hit');
+                    for(let i=0; i<5; i++) particles.push(new Particle(wall.x, wall.y, '#ffffff'));
+                }
+            });
+
+            // تحديث الأعداء
+            enemies.forEach((enemy, eIndex) => {
+                enemy.update(player);
+                enemy.draw();
+
+                // اصطدام العدو باللاعب
+                const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+                if (dist - enemy.radius - player.radius < 1) {
+                    player.health -= 1; // ضرر مستمر
+                    document.getElementById('healthBar').style.width = `${player.health}%`;
+                    if (player.health <= 0) endGame(false);
+                }
+
+                // اصطدام العدو بالجدران
+                walls.forEach((wall) => {
+                    const distWall = Math.hypot(wall.x - enemy.x, wall.y - enemy.y);
+                    if (distWall < wall.width/2 + enemy.radius) {
+                        wall.health -= 0.5;
+                        enemy.velocity.x *= -1; // ارتداد بسيط
+                        enemy.velocity.y *= -1;
+                        enemy.x -= enemy.velocity.x * 2; // دفع للخلف
+                        enemy.y -= enemy.velocity.y * 2;
+                    }
+                });
+
+                // اصطدام المقذوفات بالأعداء
+                projectiles.forEach((projectile, pIndex) => {
+                    const distP = Math.hypot(projectile.x - enemy.x, projectile.y - enemy.y);
+                    
+                    if (distP - enemy.radius - projectile.radius < 1) {
+                        // تأثير الضربة
+                        for(let i=0; i<3; i++) particles.push(new Particle(projectile.x, projectile.y, enemy.color));
+                        playSound('hit');
+                        
+                        setTimeout(() => {
+                            try {
+                                projectiles.splice(pIndex, 1);
+                            } catch(e){}
+                        }, 0);
+
+                        enemy.health--;
+                        if (enemy.health <= 0) {
+                            setTimeout(() => {
+                                try {
+                                    enemies.splice(eIndex, 1);
+                                    score += 10;
+                                    document.getElementById('scoreDisplay').innerText = score;
+                                    // استعادة نقاط بناء عند قتل عدو
+                                    player.buildPoints = Math.min(player.buildPoints + 2, 100);
+                                    document.getElementById('buildPoints').innerText = Math.floor(player.buildPoints);
+                                } catch(e){}
+                            }, 0);
+                        }
+                    }
+                });
+            });
+
+            // النصوص العائمة
+            floatingTexts.forEach((ft, index) => {
+                ctx.font = "bold 30px Cairo";
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x - 50, ft.y);
+                ft.y -= 1;
+                ft.life--;
+                if(ft.life <= 0) floatingTexts.splice(index, 1);
+            });
+
+            spawnEnemies();
+            checkLevelProgress();
+        }
+
+        function startGame() {
+            // تهيئة الصوت هنا فقط عند ضغط الزر
+            initAudio();
+
+            document.getElementById('startScreen').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'none';
+            document.getElementById('gameUI').style.display = 'flex';
+            
+            // إعادة تعيين القيم
+            player = new Player();
+            projectiles = [];
+            enemies = [];
+            walls = [];
+            particles = [];
+            score = 0;
+            level = 1;
+            enemiesSpawnedInLevel = 0;
+            enemiesToKillForNextLevel = 10;
+            gameActive = true;
+            startTime = Date.now(); // بدء حساب الوقت
+            
+            document.getElementById('scoreDisplay').innerText = score;
+            document.getElementById('levelDisplay').innerText = `1 / ${maxLevels}`;
+            document.getElementById('healthBar').style.width = '100%';
+            
+            animate();
+        }
+
+        function resetGame() {
+            startGame();
+        }
+
+        function endGame(victory) {
+            gameActive = false;
+            cancelAnimationFrame(animationId);
+            document.getElementById('gameUI').style.display = 'none';
+            document.getElementById('gameOverScreen').style.display = 'block';
+            
+            const title = document.getElementById('endTitle');
+            if (victory) {
+                title.innerText = "مبروك! لقد نظفت البيت العملاق!";
+                title.classList.replace('text-blue-800', 'text-green-600');
+            } else {
+                title.innerText = "انتهت اللعبة!";
+                title.classList.replace('text-green-600', 'text-blue-800');
+            }
+            document.getElementById('finalScore').innerText = score;
+            
+            // عرض الوقت النهائي
+            const finalTimeStr = updateTimer();
+            document.getElementById('finalTime').innerText = finalTimeStr || "00:00";
+        }
+
+    </script>
+</body>
+</html>
